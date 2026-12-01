@@ -212,6 +212,63 @@ def test_combined_events_forward_filters_to_both_providers():
     assert result["events"] == []
 
 
+# Verifies date sorting defaults to an upcoming one-year provider window.
+def test_combined_date_sort_defaults_to_upcoming_year():
+    today = date.today()
+    expected_arguments = {
+        "city": "Chicago",
+        "category": None,
+        "query": None,
+        "start_date": today.isoformat(),
+        "end_date": (today + timedelta(days=365)).isoformat(),
+        "sort": "date",
+    }
+
+    with (
+        patch(
+            "app.services.combined_event_service._fetch_ticketmaster_prefix",
+            return_value=([], False),
+        ) as ticketmaster_fetch,
+        patch(
+            "app.services.combined_event_service._fetch_eventbrite_prefix",
+            return_value=([], False),
+        ) as eventbrite_fetch,
+    ):
+        get_combined_events(city="Chicago", sort="date")
+
+    ticketmaster_fetch.assert_called_once_with(20, **expected_arguments)
+    eventbrite_fetch.assert_called_once_with(20, **expected_arguments)
+
+
+# Verifies provider results outside the upcoming default window are removed.
+def test_combined_date_sort_filters_stale_provider_results():
+    today = date.today()
+    stale_event = _event(
+        "stale-event",
+        source="eventbrite",
+        date=(today - timedelta(days=30)).isoformat(),
+    )
+    upcoming_event = _event(
+        "upcoming-event",
+        source="ticketmaster",
+        date=(today + timedelta(days=5)).isoformat(),
+    )
+
+    with (
+        patch(
+            "app.services.combined_event_service._fetch_ticketmaster_prefix",
+            return_value=([upcoming_event], False),
+        ),
+        patch(
+            "app.services.combined_event_service._fetch_eventbrite_prefix",
+            return_value=([stale_event], False),
+        ),
+    ):
+        result = get_combined_events(city="Chicago", sort="date")
+
+    assert result["events"] == [upcoming_event]
+
+
 # Verifies Eventbrite prefix collection advances through zero-based pages.
 def test_fetch_eventbrite_prefix_requests_multiple_pages():
     first_page = _dated_events("eventbrite", 20)

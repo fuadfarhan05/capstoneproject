@@ -1,4 +1,5 @@
 import re
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -206,6 +207,24 @@ def _event_date_key(event: dict) -> tuple[str, str, str, str, str]:
     )
 
 
+# Enforces Triply's requested date boundaries after provider normalization.
+def _filter_events_by_date_range(
+    events: list[dict],
+    start_date: str | None,
+    end_date: str | None,
+) -> list[dict]:
+    if start_date is None and end_date is None:
+        return events
+
+    return [
+        event
+        for event in events
+        if event.get("date")
+        and (start_date is None or event["date"] >= start_date)
+        and (end_date is None or event["date"] <= end_date)
+    ]
+
+
 # Alternates providers while preserving each provider's relevance order.
 def _interleave_events(
     ticketmaster_events: list[dict],
@@ -306,6 +325,11 @@ def get_combined_events(
             detail="unsupported combined event category",
         )
 
+    if sort == "date" and start_date is None and end_date is None:
+        today = date.today()
+        start_date = today.isoformat()
+        end_date = (today + timedelta(days=365)).isoformat()
+
     page_end = (page + 1) * size
     prefix_limit = page_end
     ticketmaster_events: list[dict] = []
@@ -371,8 +395,16 @@ def get_combined_events(
         )
 
     ordered_events = _order_combined_events(
-        ticketmaster_events,
-        eventbrite_events,
+        _filter_events_by_date_range(
+            ticketmaster_events,
+            start_date,
+            end_date,
+        ),
+        _filter_events_by_date_range(
+            eventbrite_events,
+            start_date,
+            end_date,
+        ),
         sort,
     )
     refill_attempts = 0
@@ -436,8 +468,16 @@ def get_combined_events(
                 eventbrite_has_next = False
 
         ordered_events = _order_combined_events(
-            ticketmaster_events,
-            eventbrite_events,
+            _filter_events_by_date_range(
+                ticketmaster_events,
+                start_date,
+                end_date,
+            ),
+            _filter_events_by_date_range(
+                eventbrite_events,
+                start_date,
+                end_date,
+            ),
             sort,
         )
 
