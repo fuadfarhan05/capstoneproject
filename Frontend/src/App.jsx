@@ -7,6 +7,7 @@ import {
   LandingPage,
   Plans,
   JoinTrip,
+  CalendarPage,
 } from './pages/index'
 
 import { NavBar } from './components/index'
@@ -24,6 +25,7 @@ const App = () => {
           <Route path='/results' element={<Results />} />
           <Route path='/profile' element={<Profile />} />
           <Route path='/saved-activities' element={<SavedActivities />} />
+          <Route path='/trip-calendar' element={<CalendarPage />} />
         </Route>
       </Routes>
     </PlansProvider>
