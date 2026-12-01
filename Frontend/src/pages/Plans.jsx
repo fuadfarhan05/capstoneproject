@@ -52,7 +52,7 @@ const formatPlanDate = (date) => {
 
   return `${String(month).padStart(2, '0')}/${String(day).padStart(
     2,
-    '0',
+    '0'
   )}/${year}`
 }
 
@@ -98,7 +98,7 @@ const Plans = () => {
 
   // JoinTrip sends people here with the trip they just joined
   const [selectedPlanId, setSelectedPlanId] = useState(
-    location.state?.openPlanId ?? null,
+    location.state?.openPlanId ?? null
   )
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId)
 
@@ -171,7 +171,7 @@ const Plans = () => {
     if (!selectedPlan) return
 
     const updatedActivities = (selectedPlan.activities || []).filter(
-      (activity, index) => String(activity.id ?? index) !== String(activityId),
+      (activity, index) => String(activity.id ?? index) !== String(activityId)
     )
 
     updatePlan({
@@ -213,20 +213,30 @@ const Plans = () => {
     )
   }
 
-  // Trips are saved to your account so they can be shared with friends
+  // Trips are saved to your account so they can be shared with friends.
   if (!user) {
     return (
       <VStack gap={4} pt={{ base: '10vh', md: '15vh' }} textAlign='center'>
         <Center boxSize={20} borderRadius='full' bg='bg.muted'>
           <Users size={36} />
         </Center>
+
         <Heading size='2xl'>Log in to plan trips</Heading>
+
         <Text color='fg.muted' maxW='md'>
           Create trips, add activities, and plan together with friends.
         </Text>
+
         <ButtonGroup mt={2}>
           <Button
-            variant='outline'
+            bg='#2879CF'
+            color='white'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: '#1E65B0',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
             onClick={() => {
               setAuthMode('login')
               setAuthOpen(true)
@@ -234,7 +244,16 @@ const Plans = () => {
           >
             Log in
           </Button>
+
           <Button
+            bg='white'
+            color='black'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: 'gray.100',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
             onClick={() => {
               setAuthMode('signup')
               setAuthOpen(true)
@@ -243,6 +262,7 @@ const Plans = () => {
             Sign up
           </Button>
         </ButtonGroup>
+
         <AuthModal
           open={authOpen}
           mode={authMode}

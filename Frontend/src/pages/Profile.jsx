@@ -158,20 +158,44 @@ const Profile = () => {
   if (!user) {
     return (
       <VStack gap={4} pt={{ base: '10vh', md: '15vh' }} textAlign='center'>
-        <Center boxSize={circleSize} borderRadius='full' bg='bg.muted'>
-          <UserRound size={72} strokeWidth={1.25} />
+        <Center boxSize={20} borderRadius='full' bg='bg.muted'>
+          <UserRound size={36} />
         </Center>
-        <Heading size='2xl' mt={2}>
-          Log in to see your profile
-        </Heading>
-        <Text color='fg.muted'>
-          Add a profile picture once you&apos;re signed in.
+
+        <Heading size='2xl'>Log in to see your profile</Heading>
+
+        <Text color='fg.muted' maxW='md'>
+          Add a profile picture once you're signed in.
         </Text>
+
         <ButtonGroup mt={2}>
-          <Button variant='outline' onClick={() => openAuth('login')}>
+          <Button
+            bg='#2879CF'
+            color='white'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: '#1E65B0',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
+            onClick={() => openAuth('login')}
+          >
             Log in
           </Button>
-          <Button onClick={() => openAuth('signup')}>Sign up</Button>
+
+          <Button
+            bg='white'
+            color='black'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: 'gray.100',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
+            onClick={() => openAuth('signup')}
+          >
+            Sign up
+          </Button>
         </ButtonGroup>
 
         <AuthModal
