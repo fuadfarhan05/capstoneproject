@@ -22,21 +22,20 @@ import {
 import EventCard from './EventCard'
 import { fetchEvents } from '../api/events'
 import { getMinPrice } from '../utils/eventDisplay'
+import { getEventKey } from '../utils/eventIdentity'
 import { cityOptions } from '../data/filterOptions'
 
 const PAGE_SIZE = 20
 
-// Events with no known price/date go last whichever way we sort
+// Events with no known price go last for current-page price sorting.
 const byNumber = (getValue, direction) => (a, b) => {
   const [x, y] = [getValue(a), getValue(b)]
   if (x === null) return y === null ? 0 : 1
   if (y === null) return -1
   return direction * (x - y)
 }
-const dateValue = (e) => (e.date ? Date.parse(e.date) || null : null)
 
 const sorters = {
-  date: byNumber(dateValue, 1),
   'price-asc': byNumber(getMinPrice, 1),
   'price-desc': byNumber(getMinPrice, -1),
 }
@@ -134,7 +133,7 @@ const EventResults = ({
   const [pagination, setPagination] = useState({ filterKey: null, page: 0 })
   const [retryCount, setRetryCount] = useState(0)
 
-  const filterKey = JSON.stringify([query, city, category])
+  const filterKey = JSON.stringify([query, city, category, sort])
   const page = pagination.filterKey === filterKey ? pagination.page : 0
   const changePage = (getNextPage) =>  // Moves pages while keeping the current filter set attached.
     setPagination((current) => {
@@ -149,6 +148,7 @@ const EventResults = ({
     key: null,
     events: [],
     hasNext: false,
+    warnings: [],
     error: null,
   })
   const loading = result.key !== requestKey
@@ -156,11 +156,17 @@ const EventResults = ({
   useEffect(() => {
     const controller = new AbortController()
     fetchEvents(
-      { city, category, query, page, size: PAGE_SIZE },
+      { city, category, query, sort, page, size: PAGE_SIZE },
       { signal: controller.signal }
     )
-      .then(({ events, hasNext }) =>
-        setResult({ key: requestKey, events, hasNext, error: null })
+      .then(({ events, hasNext, warnings }) =>
+        setResult({
+          key: requestKey,
+          events,
+          hasNext,
+          warnings,
+          error: null,
+        })
       )
       .catch((err) => {
         if (err.name === 'AbortError') return // a newer request replaced it
@@ -169,11 +175,12 @@ const EventResults = ({
           key: requestKey,
           events: [],
           hasNext: false,
+          warnings: [],
           error: err.message,
         })
       })
     return () => controller.abort()
-  }, [city, category, query, page, requestKey])
+  }, [city, category, query, sort, page, requestKey])
 
   const events = useMemo(
     () =>
@@ -238,7 +245,11 @@ const EventResults = ({
           style={layoutStyle(view)}
         >
           {events.map((event) => (
-            <motion.div key={event.id} variants={item} layout='position'>
+            <motion.div
+              key={getEventKey(event)}
+              variants={item}
+              layout='position'
+            >
               <EventCard
                 event={event}
                 view={view}
@@ -276,6 +287,25 @@ const EventResults = ({
         </Box>
         <ViewToggle view={view} onChange={onViewChange} />
       </Flex>
+      {!loading && !result.error && result.warnings.length > 0 && (
+        <Box
+          role='status'
+          mb={5}
+          px={4}
+          py={3}
+          borderWidth='1px'
+          borderColor='orange.200'
+          borderRadius='xl'
+          bg='orange.50'
+          color='orange.800'
+        >
+          {result.warnings.map((warning) => (
+            <Text key={warning} fontSize='sm'>
+              {warning}
+            </Text>
+          ))}
+        </Box>
+      )}
       {body}
       {!loading && !result.error && (events.length > 0 || hasPreviousPage) && (
         <HStack justify='center' gap={3} mt={8}>

@@ -17,11 +17,11 @@ export const categoryOptions = [
   { label: 'Miscellaneous', value: 'Miscellaneous' },
 ]
 
-// The API doesn't sort, so these are applied in the browser (EventResults)
+// Date sorting is global through the API; price sorting applies to one page.
 export const sortOptions = [
   { label: 'Date: soonest', value: 'date' },
-  { label: 'Price: low to high', value: 'price-asc' },
-  { label: 'Price: high to low', value: 'price-desc' },
+  { label: 'Price: low to high (this page)', value: 'price-asc' },
+  { label: 'Price: high to low (this page)', value: 'price-desc' },
 ]
 
 export const emptyFilters = { city: '', category: '', sort: '' }
