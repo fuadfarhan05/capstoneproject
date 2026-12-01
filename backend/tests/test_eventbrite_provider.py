@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from unittest.mock import Mock, patch
 
 import httpx
@@ -20,6 +21,11 @@ from app.providers.eventbrite_provider import (
     normalize_eventbrite_event,
     normalize_eventbrite_response,
 )
+
+
+# Produces stable ISO test dates that never expire as the calendar advances.
+def _future_date(days_from_today: int) -> str:
+    return (date.today() + timedelta(days=days_from_today)).isoformat()
 
 
 # Clears provider cache state before and after every provider test.
@@ -90,13 +96,15 @@ def test_build_eventbrite_search_params_rejects_blank_key(monkeypatch):
 # Verifies every supported Triply filter maps to SerpApi's parameter names.
 def test_build_eventbrite_search_params_with_filters(monkeypatch):
     monkeypatch.setattr(settings, "serpapi_api_key", "fake-serpapi-key")
+    start_date = _future_date(10)
+    end_date = _future_date(12)
 
     params = build_eventbrite_search_params(
         city="Chicago",
         category="Arts & Theatre",
         query="comedy",
-        start_date="2026-11-20",
-        end_date="2026-11-22",
+        start_date=start_date,
+        end_date=end_date,
         page=2,
         size=20,
         sort="date",
@@ -109,8 +117,8 @@ def test_build_eventbrite_search_params_with_filters(monkeypatch):
         "page": 3,
         "q": "comedy",
         "category": "performing_and_visual_arts",
-        "start_date": "2026-11-20",
-        "end_date": "2026-11-22",
+        "start_date": start_date,
+        "end_date": end_date,
         "sort_by": "date",
     }
 
@@ -337,6 +345,8 @@ def test_build_eventbrite_page_converts_pagination_metadata():
 def test_get_eventbrite_events_requests_and_normalizes_page(monkeypatch):
     monkeypatch.setattr(settings, "serpapi_api_key", "fake-serpapi-key")
     fake_response = _mock_eventbrite_response(current_page=2)
+    start_date = _future_date(10)
+    end_date = _future_date(20)
 
     with patch(
         "app.providers.eventbrite_provider.httpx.get",
@@ -346,8 +356,8 @@ def test_get_eventbrite_events_requests_and_normalizes_page(monkeypatch):
             city="Chicago",
             category="Music",
             query="workshop",
-            start_date="2026-11-20",
-            end_date="2026-11-30",
+            start_date=start_date,
+            end_date=end_date,
             page=1,
             size=20,
             sort="date",
@@ -363,8 +373,8 @@ def test_get_eventbrite_events_requests_and_normalizes_page(monkeypatch):
             "page": 2,
             "q": "workshop",
             "category": "music",
-            "start_date": "2026-11-20",
-            "end_date": "2026-11-30",
+            "start_date": start_date,
+            "end_date": end_date,
             "sort_by": "date",
         },
         timeout=10,

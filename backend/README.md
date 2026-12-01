@@ -49,6 +49,10 @@ GET    /api/events
 GET    /api/events/{event_id}    Ticketmaster by default
 ```
 
+Event discovery endpoints are public so visitors can search before signing in.
+Firebase bearer-token verification remains available for user-specific routers
+such as future saved-event and schedule APIs.
+
 `GET /api/events` supports these optional query parameters:
 
 ```text
@@ -95,6 +99,10 @@ of 20, and return Ticketmaster and Eventbrite events in one response. When
 selecting the requested page so chronological order remains stable across page
 boundaries. Without a sort, the service alternates provider results while
 preserving each provider's relevance order.
+
+When a combined `sort=date` request omits an explicit date range, the backend
+defaults to today through one year ahead so “Date: soonest” returns upcoming
+events rather than stale provider listings.
 
 Combined responses use `null` for `total_pages` and `total_elements` because
 SerpApi does not provide reliable totals. The service removes only strong
@@ -206,7 +214,7 @@ deployment environment variables take priority over values in `.env`. The real
 SERPAPI_API_KEY=
 TICKETMASTER_API_KEY=
 FIREBASE_PROJECT_ID=
-FIREBASE_CREDENTIALS=
+FIREBASE_SERVICE_ACCOUNT_JSON=
 ALLOWED_ORIGINS=
 ```
 
@@ -215,6 +223,8 @@ ALLOWED_ORIGINS=
 configured for complete `source=all` results. Requests using the default
 `source=sample` do not require an external API key. Provider keys must remain
 on the backend and must never be added to frontend environment files.
+`FIREBASE_SERVICE_ACCOUNT_JSON` is required only by backend routes that use
+Firebase token verification; public event discovery does not require it.
 
 Current committed example:
 

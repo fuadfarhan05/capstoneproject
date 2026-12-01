@@ -1,5 +1,4 @@
-from fastapi import Depends, FastAPI
-from app.auth import get_current_user
+from fastapi import FastAPI
 from app.routes.events import router as events_router
 from app.routes.health import router as health_router
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,8 +15,8 @@ app.add_middleware( #tells FastAPI which frontend addresses we trust, and regist
 )
 
 app.include_router(health_router)
-# Every /api route requires a valid Firebase token. /health stays public.
-app.include_router(events_router, prefix="/api", dependencies=[Depends(get_current_user)])
+# Event discovery stays public; user-specific routers add Firebase auth separately.
+app.include_router(events_router, prefix="/api")
 
 
 @app.get("/")
