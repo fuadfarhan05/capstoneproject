@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useAuth } from './AuthContext'
 import { saveEvent, unsaveEvent, watchSavedEvents } from './savedEvents'
+import { getEventKey } from './utils/eventIdentity'
 
 // Keeps the logged-in user's saved events in sync with Firestore
 // (users/{uid}/savedEvents). Firestore applies local writes to the
@@ -28,16 +29,24 @@ export const SavedEventsProvider = ({ children }) => {
     )
   }, [uid])
 
-  const isSaved = (id) => saved.events.some((e) => e.id === id)
+  // Checks saved state using both provider source and provider event ID.
+  const isSaved = (event) =>
+    saved.events.some(
+      (savedEvent) => getEventKey(savedEvent) === getEventKey(event)
+    )
 
   // callers check for a logged-in user first (see SaveButton)
   const toggleSave = (event) => {
-    const request = isSaved(event.id)
-      ? unsaveEvent(event.id)
-      : saveEvent(event)
-    request.catch((err) =>
-      console.error('Could not update saved events:', err.code)
+    const savedEvent = saved.events.find(
+      (candidate) => getEventKey(candidate) === getEventKey(event)
     )
+    const request = savedEvent
+      ? unsaveEvent(savedEvent.savedDocumentId ?? getEventKey(savedEvent))
+      : saveEvent(event)
+    return request.catch((err) => {
+      console.error('Could not update saved events:', err.code)
+      throw err
+    })
   }
 
   return (

@@ -7,7 +7,7 @@ import { useSavedEvents } from '../SavedEventsContext'
 const SaveButton = ({ event, onRequireAuth, onSaved, ...props }) => {
   const { user } = useAuth()
   const { isSaved, toggleSave } = useSavedEvents()
-  const saved = isSaved(event.id)
+  const saved = isSaved(event)
 
   const handleClick = async (e) => {
     e.stopPropagation()
@@ -17,14 +17,9 @@ const SaveButton = ({ event, onRequireAuth, onSaved, ...props }) => {
       return
     }
 
-    if (saved) {
-      await toggleSave(event)
-      return
-    }
-
     try {
       await toggleSave(event)
-      onSaved?.()
+      if (!saved) onSaved?.()
     } catch (error) {
       console.error('Could not save event:', error)
     }

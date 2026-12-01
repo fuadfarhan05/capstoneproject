@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom'
 import { useSavedEvents } from '../SavedEventsContext'
 import EventCard from './EventCard'
 import { getCoverBackground } from '../utils/eventDisplay'
+import { getEventKey } from '../utils/eventIdentity'
 
 // Overlapping photo thumbnails of the first few saved events,
 // like the cover of a playlist/collection
@@ -35,7 +36,7 @@ const CollectionCover = ({ events }) => {
     >
       {previews.map((event, i) => (
         <Box
-          key={event.id}
+          key={getEventKey(event)}
           position='absolute'
           left={`${i * 14}px`}
           boxSize={14}
@@ -126,7 +127,7 @@ const SavedEventsCollection = () => {
                 <AnimatePresence mode='popLayout'>
                   {savedEvents.map((event) => (
                     <motion.div
-                      key={event.id}
+                      key={getEventKey(event)}
                       layout
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
