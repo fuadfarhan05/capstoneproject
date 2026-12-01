@@ -3,22 +3,23 @@
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
-// GET /api/events?source=ticketmaster[&city=&category=&query=&page=&size=]
+// GET /api/events?source=all[&city=&category=&query=&sort=&page=&size=]
 // Only filters that are set are sent. Pagination is always explicit so the
 // UI can move through the same result set predictably.
 // Throws an Error whose message is safe to show to the user.
 export async function fetchEvents(
-  { city, category, query, page = 0, size = 20 } = {},
+  { city, category, query, sort, page = 0, size = 20 } = {},
   { signal } = {},
 ) {  // Fetches one event page and converts backend pagination names for React.
   const params = new URLSearchParams({
-    source: 'ticketmaster',
+    source: 'all',
     page: String(page),
     size: String(size),
   })
   if (city) params.set('city', city)
   if (category) params.set('category', category)
   if (query) params.set('query', query)
+  if (sort === 'date') params.set('sort', 'date')
 
   let response
   try {
@@ -46,5 +47,6 @@ export async function fetchEvents(
     totalPages: data.total_pages ?? null,
     totalElements: data.total_elements ?? null,
     hasNext: data.has_next ?? false,
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
   }
 }

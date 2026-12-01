@@ -9,26 +9,26 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "firebase/firestore";
+import { getEventKey } from "./utils/eventIdentity";
 
-// Saved events live at users/{uid}/savedEvents/{eventId}.
-// Based on the save-events branch; ids are stringified because Firestore
-// document ids must be strings, and savedAt lets us list newest first.
+// Saved events live at users/{uid}/savedEvents/{source:eventId}.
+// Provider-aware IDs prevent events from different providers from colliding.
 
 // Saves an event under the logged-in user's saved list
 export async function saveEvent(event) {
   const user = auth.currentUser;
   if (!user) throw new Error("Must be logged in to save events");
 
-  const eventRef = doc(db, "users", user.uid, "savedEvents", String(event.id));
+  const eventRef = doc(db, "users", user.uid, "savedEvents", getEventKey(event));
   return setDoc(eventRef, { ...event, savedAt: serverTimestamp() });
 }
 
 // Removes an event from the logged-in user's saved list
-export async function unsaveEvent(eventId) {
+export async function unsaveEvent(savedDocumentId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Must be logged in to unsave events");
 
-  const eventRef = doc(db, "users", user.uid, "savedEvents", String(eventId));
+  const eventRef = doc(db, "users", user.uid, "savedEvents", savedDocumentId);
   return deleteDoc(eventRef);
 }
 
@@ -47,7 +47,7 @@ export function watchSavedEvents(uid, onChange, onError) {
         snapshot.docs.map((d) => {
           // eslint-disable-next-line no-unused-vars
           const { savedAt, ...event } = d.data();
-          return event;
+          return { ...event, savedDocumentId: d.id };
         })
       ),
     onError
