@@ -54,6 +54,78 @@ def test_events_sample_source_uses_sample_data():
     assert all(event["source"] == "sample" for event in data["events"])
 
 
+# Verifies the grouped endpoint exposes independently actionable occurrences.
+def test_event_groups_returns_grouped_response():
+    occurrence = {
+        "id": "bulls-knicks",
+        "title": "Chicago Bulls vs. New York Knicks",
+        "description": "",
+        "city": "Chicago",
+        "venue": "United Center",
+        "date": "2026-12-01",
+        "time": "19:00:00",
+        "category": "sports",
+        "address": "1901 W Madison St, Chicago, IL",
+        "pricing": "50.00 USD",
+        "ticket_link": "https://ticketmaster.com/bulls-knicks",
+        "photos": ["https://example.com/bulls.jpg"],
+        "source": "ticketmaster",
+        "series_id": "bulls-id",
+        "series_name": "Chicago Bulls",
+    }
+    grouped_response = {
+        "groups": [
+            {
+                "group_id": "ticketmaster:series:bulls-id",
+                "group_title": "Chicago Bulls Games",
+                "source": "ticketmaster",
+                "category": "sports",
+                "city": "Chicago",
+                "venue": "United Center",
+                "photos": ["https://example.com/bulls.jpg"],
+                "occurrences": [occurrence],
+                "occurrence_count": 1,
+                "has_more_occurrences": False,
+            }
+        ],
+        "page": 0,
+        "size": 20,
+        "total_pages": None,
+        "total_elements": None,
+        "has_next": False,
+        "warnings": [],
+    }
+
+    with patch(
+        "app.routes.events.get_event_groups",
+        return_value=grouped_response,
+    ) as mock_get_groups:
+        response = client.get(
+            "/api/event-groups?city=Chicago&category=sports&sort=date"
+        )
+
+    assert response.status_code == 200
+    assert response.json() == grouped_response
+    mock_get_groups.assert_called_once_with(
+        city="Chicago",
+        category="sports",
+        query=None,
+        start_date=None,
+        end_date=None,
+        source="all",
+        page=0,
+        size=20,
+        sort="date",
+    )
+
+
+# Verifies grouped pagination keeps the same non-negative page contract.
+def test_event_groups_rejects_negative_page():
+    response = client.get("/api/event-groups?page=-1")
+
+    assert response.status_code == 422
+
+
 # Verifies existing single-provider responses do not gain an empty warning field.
 def test_sample_events_omit_combined_provider_warnings():
     response = client.get("/api/events?source=sample")

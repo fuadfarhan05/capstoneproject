@@ -1,3 +1,4 @@
+import re
 from urllib.parse import quote
 
 import httpx
@@ -44,6 +45,62 @@ def _normalize_ticketmaster_category(category: object) -> str:
 
     normalized = str(category).strip().lower()
     return TICKETMASTER_CATEGORY_MAP.get(normalized, "miscellaneous")
+
+
+# Produces comparable team names without punctuation or repeated whitespace.
+def _normalize_attraction_name(value: object) -> str:
+    return " ".join(
+        re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).split()
+    )
+
+
+# Finds the home-team name expressed by common North American matchup titles.
+def _extract_home_team_name(title: str) -> str | None:
+    versus_match = re.match(
+        r"^\s*(.+?)\s+(?:vs\.?|v\.?)\s+(.+?)\s*$",
+        title,
+        flags=re.IGNORECASE,
+    )
+    if versus_match:
+        return versus_match.group(1).strip()
+
+    at_match = re.match(
+        r"^\s*(.+?)\s+at\s+(.+?)\s*$",
+        title,
+        flags=re.IGNORECASE,
+    )
+    if at_match:
+        return at_match.group(2).strip()
+
+    return None
+
+
+# Resolves a sports matchup to a Ticketmaster attraction only when names agree.
+def _resolve_ticketmaster_series(
+    title: str,
+    category: str,
+    attractions: list[dict],
+) -> tuple[str | None, str | None]:
+    if category != "sports":
+        return None, None
+
+    home_team = _extract_home_team_name(title)
+    normalized_home_team = _normalize_attraction_name(home_team)
+    if not normalized_home_team:
+        return None, None
+
+    for attraction in attractions:
+        attraction_id = attraction.get("id")
+        attraction_name = attraction.get("name")
+        if (
+            attraction_id
+            and attraction_name
+            and _normalize_attraction_name(attraction_name)
+            == normalized_home_team
+        ):
+            return str(attraction_id), str(attraction_name)
+
+    return None, None
 
 
 # Builds Ticketmaster query parameters from our API's search filters.
@@ -144,6 +201,12 @@ def normalize_ticketmaster_event(
     )
     segment = classification.get("segment") or {}
     category = _normalize_ticketmaster_category(segment.get("name"))
+    attractions = embedded.get("attractions") or []
+    series_id, series_name = _resolve_ticketmaster_series(
+        str(ticketmaster_event.get("name") or ""),
+        category,
+        attractions,
+    )
 
     price_ranges = ticketmaster_event.get("priceRanges") or []
     pricing = "unknown"
@@ -166,7 +229,7 @@ def normalize_ticketmaster_event(
         if image.get("url")
     ]
 
-    return {
+    normalized_event = {
         "id": ticketmaster_event.get("id", ""),
         "title": ticketmaster_event.get("name", ""),
         "description": (
@@ -185,6 +248,12 @@ def normalize_ticketmaster_event(
         "photos": photos,
         "source": "ticketmaster",
     }
+
+    if series_id and series_name:
+        normalized_event["series_id"] = series_id
+        normalized_event["series_name"] = series_name
+
+    return normalized_event
 
 
 # Converts every event in a Ticketmaster response into our application format.
