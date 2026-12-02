@@ -1,9 +1,12 @@
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
 from fastapi import HTTPException
 
+from app.core.event_config import SUPPORTED_EVENT_CITIES
 from app.providers.eventbrite_provider import (
     EVENTBRITE_PAGE_SIZE,
     EventbriteConfigurationError,
@@ -33,11 +36,11 @@ CANONICAL_CATEGORIES = {
 }
 
 
-# Fetches enough chronologically compatible Ticketmaster results for one combined page.
-def _fetch_ticketmaster_prefix(
+# Requests enough Ticketmaster results for one city and one combined prefix.
+def _fetch_ticketmaster_city_prefix(
     limit: int,
     *,
-    city: str | None,
+    city: str,
     category: str | None,
     query: str | None,
     start_date: str | None,
@@ -72,11 +75,11 @@ def _fetch_ticketmaster_prefix(
     return events[:limit], len(events) > limit or provider_has_next
 
 
-# Fetches enough cached SerpApi Eventbrite pages for one combined page.
-def _fetch_eventbrite_prefix(
+# Requests enough cached Eventbrite results for one city and one combined prefix.
+def _fetch_eventbrite_city_prefix(
     limit: int,
     *,
-    city: str | None,
+    city: str,
     category: str | None,
     query: str | None,
     start_date: str | None,
@@ -108,6 +111,154 @@ def _fetch_eventbrite_prefix(
         page += 1
 
     return events[:limit], len(events) > limit or provider_has_next
+
+
+# Runs independent city requests concurrently while preserving city order.
+def _fetch_city_prefixes(
+    fetch_city_prefix: Callable[..., tuple[list[dict], bool]],
+    limit: int,
+    cities: tuple[str, ...],
+    *,
+    category: str | None,
+    query: str | None,
+    start_date: str | None,
+    end_date: str | None,
+    sort: str | None,
+) -> list[tuple[list[dict], bool]]:
+    if len(cities) == 1:
+        return [
+            fetch_city_prefix(
+                limit,
+                city=cities[0],
+                category=category,
+                query=query,
+                start_date=start_date,
+                end_date=end_date,
+                sort=sort,
+            )
+        ]
+
+    with ThreadPoolExecutor(max_workers=len(cities)) as executor:
+        futures = [
+            executor.submit(
+                fetch_city_prefix,
+                limit,
+                city=requested_city,
+                category=category,
+                query=query,
+                start_date=start_date,
+                end_date=end_date,
+                sort=sort,
+            )
+            for requested_city in cities
+        ]
+        return [future.result() for future in futures]
+
+
+# Alternates city streams so an unfiltered search represents every supported city.
+def _interleave_city_events(city_event_lists: list[list[dict]]) -> list[dict]:
+    interleaved: list[dict] = []
+    longest = max(
+        (len(city_events) for city_events in city_event_lists),
+        default=0,
+    )
+
+    for index in range(longest):
+        for city_events in city_event_lists:
+            if index < len(city_events):
+                interleaved.append(city_events[index])
+
+    return interleaved
+
+
+# Merges per-city provider prefixes into one stable deduplicated prefix.
+def _merge_city_prefixes(
+    city_event_lists: list[list[dict]],
+    sort: str | None,
+) -> list[dict]:
+    if sort == "date":
+        merged = sorted(
+            (
+                event
+                for city_events in city_event_lists
+                for event in city_events
+            ),
+            key=_event_date_key,
+        )
+    else:
+        merged = _interleave_city_events(city_event_lists)
+
+    return _deduplicate_events(merged)
+
+
+# Fetches one Ticketmaster prefix from a city or all supported cities.
+def _fetch_ticketmaster_prefix(
+    limit: int,
+    *,
+    city: str | None,
+    category: str | None,
+    query: str | None,
+    start_date: str | None,
+    end_date: str | None,
+    sort: str | None,
+) -> tuple[list[dict], bool]:
+    cities = (city,) if city else SUPPORTED_EVENT_CITIES
+    city_results = _fetch_city_prefixes(
+        _fetch_ticketmaster_city_prefix,
+        limit,
+        cities,
+        category=category,
+        query=query,
+        start_date=start_date,
+        end_date=end_date,
+        sort=sort,
+    )
+    city_event_lists = [events for events, _ in city_results]
+    city_has_next = [has_next for _, has_next in city_results]
+
+    merged_events = _merge_city_prefixes(
+        city_event_lists,
+        sort,
+    )
+    return (
+        merged_events[:limit],
+        len(merged_events) > limit or any(city_has_next),
+    )
+
+
+# Fetches one Eventbrite prefix from a city or all supported cities.
+def _fetch_eventbrite_prefix(
+    limit: int,
+    *,
+    city: str | None,
+    category: str | None,
+    query: str | None,
+    start_date: str | None,
+    end_date: str | None,
+    sort: str | None,
+) -> tuple[list[dict], bool]:
+    cities = (city,) if city else SUPPORTED_EVENT_CITIES
+    city_results = _fetch_city_prefixes(
+        _fetch_eventbrite_city_prefix,
+        limit,
+        cities,
+        category=category,
+        query=query,
+        start_date=start_date,
+        end_date=end_date,
+        sort=sort,
+    )
+    city_event_lists = [events for events, _ in city_results]
+    city_has_next = [has_next for _, has_next in city_results]
+
+    merged_events = _merge_city_prefixes(
+        city_event_lists,
+        sort,
+    )
+    return (
+        merged_events[:limit],
+        len(merged_events) > limit or any(city_has_next),
+    )
 
 
 # Produces stable lowercase text for conservative duplicate comparisons.
@@ -300,6 +451,50 @@ def _combined_failure_status(failures: list[tuple[int, str]]) -> int:
     if 504 in statuses:
         return 504
     return 502
+
+
+# Builds a globally paginated page for one provider across supported cities.
+def get_multi_city_provider_events(
+    source: str,
+    *,
+    category: str | None = None,
+    query: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    page: int = 0,
+    size: int = COMBINED_PAGE_SIZE,
+    sort: str | None = None,
+) -> dict:
+    if source == "eventbrite" and size != EVENTBRITE_PAGE_SIZE:
+        raise EventbriteValidationError(
+            "Eventbrite searches require size=20"
+        )
+
+    fetch_prefix = (
+        _fetch_ticketmaster_prefix
+        if source == "ticketmaster"
+        else _fetch_eventbrite_prefix
+    )
+    page_start = page * size
+    page_end = (page + 1) * size
+    events, provider_has_next = fetch_prefix(
+        page_end,
+        city=None,
+        category=category,
+        query=query,
+        start_date=start_date,
+        end_date=end_date,
+        sort=sort,
+    )
+
+    return {
+        "events": events[page_start:page_end],
+        "page": page,
+        "size": size,
+        "total_pages": None,
+        "total_elements": None,
+        "has_next": len(events) > page_end or provider_has_next,
+    }
 
 
 # Merges both live providers into one stable, globally paginated event response.

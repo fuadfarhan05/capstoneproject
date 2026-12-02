@@ -4,6 +4,7 @@ from unittest.mock import call, patch
 import pytest
 from fastapi import HTTPException
 
+from app.core.event_config import SUPPORTED_EVENT_CITIES
 from app.providers.eventbrite_provider import (
     EventbriteConfigurationError,
     EventbriteRequestError,
@@ -15,8 +16,10 @@ from app.providers.ticketmaster_provider import (
 from app.services.combined_event_service import (
     _deduplicate_events,
     _fetch_eventbrite_prefix,
+    _fetch_ticketmaster_prefix,
     _interleave_events,
     get_combined_events,
+    get_multi_city_provider_events,
 )
 
 
@@ -272,7 +275,15 @@ def test_combined_date_sort_filters_stale_provider_results():
 # Verifies Eventbrite prefix collection advances through zero-based pages.
 def test_fetch_eventbrite_prefix_requests_multiple_pages():
     first_page = _dated_events("eventbrite", 20)
-    second_page = _dated_events("eventbrite", 20, day_offset=20)
+    second_page = [
+        {
+            **event,
+            "id": f"eventbrite-second-{index}",
+        }
+        for index, event in enumerate(
+            _dated_events("eventbrite", 20, day_offset=20)
+        )
+    ]
 
     with patch(
         "app.services.combined_event_service.get_eventbrite_events",
@@ -315,6 +326,147 @@ def test_fetch_eventbrite_prefix_requests_multiple_pages():
             sort=None,
         ),
     ]
+
+
+# Verifies a cityless Eventbrite prefix requests every supported Triply city.
+def test_fetch_eventbrite_prefix_without_city_searches_supported_cities():
+    # Returns one city-labeled event so the fan-out can be observed directly.
+    def city_result(limit, *, city, **filters):
+        return (
+            [
+                {
+                    **_event(
+                        f"eventbrite-{city}",
+                        source="eventbrite",
+                        date="2026-12-10",
+                    ),
+                    "city": city,
+                }
+            ],
+            False,
+        )
+
+    with patch(
+        "app.services.combined_event_service._fetch_eventbrite_city_prefix",
+        side_effect=city_result,
+    ) as city_fetch:
+        events, has_next = _fetch_eventbrite_prefix(
+            20,
+            city=None,
+            category="Music",
+            query=None,
+            start_date=None,
+            end_date=None,
+            sort=None,
+        )
+
+    assert [event["city"] for event in events] == list(
+        SUPPORTED_EVENT_CITIES
+    )
+    assert has_next is False
+    requested_cities = [
+        city_call.kwargs["city"]
+        for city_call in city_fetch.call_args_list
+    ]
+    assert requested_cities == list(SUPPORTED_EVENT_CITIES)
+
+
+# Verifies date sorting is global after results from every city are merged.
+def test_fetch_eventbrite_prefix_sorts_dates_across_cities():
+    city_dates = {
+        "New York": "2026-12-13",
+        "Chicago": "2026-12-10",
+        "San Francisco": "2026-12-12",
+        "Los Angeles": "2026-12-11",
+    }
+
+    # Returns deliberately out-of-order city dates for the global sort check.
+    def city_result(limit, *, city, **filters):
+        return (
+            [
+                {
+                    **_event(
+                        f"eventbrite-{city}",
+                        source="eventbrite",
+                        date=city_dates[city],
+                    ),
+                    "city": city,
+                }
+            ],
+            False,
+        )
+
+    with patch(
+        "app.services.combined_event_service._fetch_eventbrite_city_prefix",
+        side_effect=city_result,
+    ):
+        events, has_next = _fetch_eventbrite_prefix(
+            20,
+            city=None,
+            category=None,
+            query=None,
+            start_date=None,
+            end_date=None,
+            sort="date",
+        )
+
+    assert [event["date"] for event in events] == sorted(city_dates.values())
+    assert has_next is False
+
+
+# Verifies city fan-out removes the same provider event found by two searches.
+def test_fetch_ticketmaster_prefix_deduplicates_city_overlap():
+    duplicate = _event(
+        "shared-ticketmaster-event",
+        source="ticketmaster",
+        date="2026-12-10",
+    )
+
+    with patch(
+        "app.services.combined_event_service._fetch_ticketmaster_city_prefix",
+        return_value=([duplicate], False),
+    ):
+        events, has_next = _fetch_ticketmaster_prefix(
+            20,
+            city=None,
+            category=None,
+            query=None,
+            start_date=None,
+            end_date=None,
+            sort=None,
+        )
+
+    assert events == [duplicate]
+    assert has_next is False
+
+
+# Verifies single-provider cityless pagination slices the combined city prefix.
+def test_multi_city_provider_events_slice_after_city_merge():
+    ticketmaster_events = _dated_events("ticketmaster", 45)
+
+    with patch(
+        "app.services.combined_event_service._fetch_ticketmaster_prefix",
+        return_value=(ticketmaster_events[:40], True),
+    ) as fetch_prefix:
+        result = get_multi_city_provider_events(
+            "ticketmaster",
+            page=1,
+            size=20,
+            sort="date",
+        )
+
+    assert result["events"] == ticketmaster_events[20:40]
+    assert result["page"] == 1
+    assert result["has_next"] is True
+    fetch_prefix.assert_called_once_with(
+        40,
+        city=None,
+        category=None,
+        query=None,
+        start_date=None,
+        end_date=None,
+        sort="date",
+    )
 
 
 # Verifies Ticketmaster results survive an Eventbrite provider failure.

@@ -54,6 +54,21 @@ def test_events_sample_source_uses_sample_data():
     assert all(event["source"] == "sample" for event in data["events"])
 
 
+# Verifies the public city list matches the live multi-city search scope.
+def test_cities_returns_supported_live_search_cities():
+    response = client.get("/api/cities")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "cities": [
+            "New York",
+            "Chicago",
+            "San Francisco",
+            "Los Angeles",
+        ]
+    }
+
+
 # Verifies the grouped endpoint exposes independently actionable occurrences.
 def test_event_groups_returns_grouped_response():
     occurrence = {
@@ -488,16 +503,35 @@ def test_eventbrite_events_forward_filters_and_pagination():
     )
 
 
-# Verifies Eventbrite searches return a clear error when city is omitted.
-def test_eventbrite_requires_city(monkeypatch):
-    monkeypatch.setattr(settings, "serpapi_api_key", "fake-serpapi-key")
-
-    response = client.get("/api/events?source=eventbrite")
-
-    assert response.status_code == 400
-    assert response.json() == {
-        "detail": "city is required for Eventbrite searches"
+# Verifies a cityless Eventbrite request uses the shared multi-city service.
+def test_eventbrite_without_city_searches_supported_cities():
+    eventbrite_page = {
+        "events": [],
+        "page": 0,
+        "size": 20,
+        "total_pages": None,
+        "total_elements": None,
+        "has_next": False,
     }
+
+    with patch(
+        "app.services.event_service.get_multi_city_provider_events",
+        return_value=eventbrite_page,
+    ) as multi_city_search:
+        response = client.get("/api/events?source=eventbrite")
+
+    assert response.status_code == 200
+    assert response.json() == eventbrite_page
+    multi_city_search.assert_called_once_with(
+        "eventbrite",
+        category=None,
+        query=None,
+        start_date=None,
+        end_date=None,
+        page=0,
+        size=20,
+        sort=None,
+    )
 
 
 # Verifies Eventbrite rejects page sizes its upstream API cannot represent.
@@ -659,19 +693,19 @@ def test_events_ticketmaster_source_returns_events():
     )
 
 
-# Verifies that custom pagination values reach the Ticketmaster provider.
+# Verifies cityless Ticketmaster pagination reaches the multi-city service.
 def test_events_ticketmaster_source_passes_pagination():
     empty_page = {
         "events": [],
         "page": 2,
         "size": 25,
-        "total_pages": 2,
-        "total_elements": 50,
+        "total_pages": None,
+        "total_elements": None,
         "has_next": False,
     }
 
     with patch(
-        "app.services.event_service.get_ticketmaster_events",
+        "app.services.event_service.get_multi_city_provider_events",
         return_value=empty_page,
     ) as mock_get_events:
         response = client.get(
@@ -681,7 +715,7 @@ def test_events_ticketmaster_source_passes_pagination():
     assert response.status_code == 200
     assert response.json() == empty_page
     mock_get_events.assert_called_once_with(
-        city=None,
+        "ticketmaster",
         category=None,
         query=None,
         start_date=None,
@@ -692,19 +726,19 @@ def test_events_ticketmaster_source_passes_pagination():
     )
 
 
-# Verifies that the API forwards the date sort to the Ticketmaster service call.
+# Verifies a cityless date sort reaches the Ticketmaster multi-city service.
 def test_events_ticketmaster_source_passes_date_sort():
     empty_page = {
         "events": [],
         "page": 0,
         "size": 20,
-        "total_pages": 0,
-        "total_elements": 0,
+        "total_pages": None,
+        "total_elements": None,
         "has_next": False,
     }
 
     with patch(
-        "app.services.event_service.get_ticketmaster_events",
+        "app.services.event_service.get_multi_city_provider_events",
         return_value=empty_page,
     ) as mock_get_events:
         response = client.get(
@@ -713,7 +747,7 @@ def test_events_ticketmaster_source_passes_date_sort():
 
     assert response.status_code == 200
     mock_get_events.assert_called_once_with(
-        city=None,
+        "ticketmaster",
         category=None,
         query=None,
         start_date=None,
@@ -748,11 +782,10 @@ def test_events_rejects_size_above_api_limit():
 # Verifies that missing Ticketmaster configuration becomes a 503 response.
 def test_events_ticketmaster_source_requires_api_key():
     with patch(
-        "app.services.event_service.get_ticketmaster_events",
+        "app.services.event_service.get_multi_city_provider_events",
         side_effect=TicketmasterConfigurationError(
             "TICKETMASTER_API_KEY is not configured"
         ),
-        create=True,
     ):
         response = client.get("/api/events?source=ticketmaster")
 
@@ -765,11 +798,10 @@ def test_events_ticketmaster_source_requires_api_key():
 # Verifies that a Ticketmaster timeout becomes a 504 response.
 def test_ticketmaster_timeout_returns_504():
     with patch(
-        "app.services.event_service.get_ticketmaster_events",
+        "app.services.event_service.get_multi_city_provider_events",
         side_effect=TicketmasterTimeoutError(
             "Ticketmaster request timed out"
         ),
-        create=True,
     ):
         response = client.get("/api/events?source=ticketmaster")
 
@@ -782,11 +814,10 @@ def test_ticketmaster_timeout_returns_504():
 # Verifies that other Ticketmaster request failures become a 502 response.
 def test_ticketmaster_request_error_returns_502():
     with patch(
-        "app.services.event_service.get_ticketmaster_events",
+        "app.services.event_service.get_multi_city_provider_events",
         side_effect=TicketmasterRequestError(
             "Ticketmaster request failed"
         ),
-        create=True,
     ):
         response = client.get("/api/events?source=ticketmaster")
 

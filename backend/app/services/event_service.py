@@ -2,7 +2,11 @@ from datetime import date
 
 from fastapi import HTTPException
 
-from app.services.combined_event_service import get_combined_events
+from app.core.event_config import SUPPORTED_EVENT_CITIES
+from app.services.combined_event_service import (
+    get_combined_events,
+    get_multi_city_provider_events,
+)
 from app.providers.sample_provider import get_sample_events
 from app.providers.eventbrite_provider import (
     EventbriteConfigurationError,
@@ -132,6 +136,18 @@ def filter_events(
 
     if source == "ticketmaster":
         try:
+            if city is None:
+                return get_multi_city_provider_events(
+                    "ticketmaster",
+                    category=category,
+                    query=query,
+                    start_date=start_date,
+                    end_date=end_date,
+                    page=page,
+                    size=size,
+                    sort=sort,
+                )
+
             return get_ticketmaster_events(
                 city=city,
                 category=category,
@@ -160,6 +176,18 @@ def filter_events(
 
     if source == "eventbrite":
         try:
+            if city is None:
+                return get_multi_city_provider_events(
+                    "eventbrite",
+                    category=category,
+                    query=query,
+                    start_date=start_date,
+                    end_date=end_date,
+                    page=page,
+                    size=size,
+                    sort=sort,
+                )
+
             return get_eventbrite_events(
                 city=city,
                 category=category,
@@ -279,5 +307,6 @@ def get_event_by_id(
     return None
 
 
+# Lists the provider-compatible cities used by cityless live searches.
 def get_cities():
-    return sorted({event["city"] for event in get_sample_events()})
+    return list(SUPPORTED_EVENT_CITIES)

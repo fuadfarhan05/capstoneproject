@@ -1,5 +1,6 @@
 from copy import deepcopy
 from datetime import date
+from threading import Lock
 from time import monotonic
 
 import httpx
@@ -31,6 +32,7 @@ EVENTBRITE_RESULT_CATEGORY_MAP = {
 }
 
 _eventbrite_cache: dict[tuple, tuple[float, dict]] = {}
+_eventbrite_cache_lock = Lock()
 
 
 class EventbriteConfigurationError(RuntimeError):
@@ -68,7 +70,8 @@ def _normalize_eventbrite_category(category: object) -> str:
 
 # Clears cached Eventbrite pages so tests and maintenance can start fresh.
 def clear_eventbrite_cache() -> None:
-    _eventbrite_cache.clear()
+    with _eventbrite_cache_lock:
+        _eventbrite_cache.clear()
 
 
 # Builds a secret-free cache key from provider search parameters.
@@ -84,31 +87,33 @@ def _build_eventbrite_cache_key(params: dict) -> tuple:
 
 # Returns an unexpired cached page without exposing mutable cached state.
 def _get_cached_eventbrite_page(cache_key: tuple) -> dict | None:
-    cached = _eventbrite_cache.get(cache_key)
-    if cached is None:
-        return None
+    with _eventbrite_cache_lock:
+        cached = _eventbrite_cache.get(cache_key)
+        if cached is None:
+            return None
 
-    cached_at, page = cached
-    if monotonic() - cached_at >= EVENTBRITE_CACHE_TTL_SECONDS:
-        _eventbrite_cache.pop(cache_key, None)
-        return None
+        cached_at, page = cached
+        if monotonic() - cached_at >= EVENTBRITE_CACHE_TTL_SECONDS:
+            _eventbrite_cache.pop(cache_key, None)
+            return None
 
-    return deepcopy(page)
+        return deepcopy(page)
 
 
 # Stores a provider page for a short period to protect the search quota.
 def _cache_eventbrite_page(cache_key: tuple, page: dict) -> None:
-    if (
-        cache_key not in _eventbrite_cache
-        and len(_eventbrite_cache) >= EVENTBRITE_CACHE_MAX_ENTRIES
-    ):
-        oldest_key = min(
-            _eventbrite_cache,
-            key=lambda key: _eventbrite_cache[key][0],
-        )
-        _eventbrite_cache.pop(oldest_key, None)
+    with _eventbrite_cache_lock:
+        if (
+            cache_key not in _eventbrite_cache
+            and len(_eventbrite_cache) >= EVENTBRITE_CACHE_MAX_ENTRIES
+        ):
+            oldest_key = min(
+                _eventbrite_cache,
+                key=lambda key: _eventbrite_cache[key][0],
+            )
+            _eventbrite_cache.pop(oldest_key, None)
 
-    _eventbrite_cache[cache_key] = (monotonic(), deepcopy(page))
+        _eventbrite_cache[cache_key] = (monotonic(), deepcopy(page))
 
 
 # Translates Triply filters into SerpApi's Eventbrite search parameters.
