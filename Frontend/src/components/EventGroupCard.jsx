@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Badge,
@@ -9,12 +9,12 @@ import {
   Flex,
   Heading,
   HStack,
-  Link,
   Portal,
   Text,
 } from '@chakra-ui/react'
-import { CalendarDays, MapPin, Ticket } from 'lucide-react'
-import SaveButton from './SaveButton'
+import { ChevronDown, ChevronUp, MapPin } from 'lucide-react'
+import EventCard from './EventCard'
+import EventOccurrenceRow from './EventOccurrenceRow'
 import usePlans from '../context/usePlans'
 import {
   formatCategory,
@@ -32,40 +32,53 @@ const cardStyles = {
   _hover: { transform: 'translateY(-4px)', shadow: 'lg' },
 }
 
-// Displays a grouped event with save, trip, and ticket actions.
+// Renders a recurring event group while retaining occurrence-level actions.
 const EventGroupCard = ({ group, view, onRequireAuth }) => {
   const occurrences = group.occurrences ?? []
   const representative = occurrences[0]
+  const isSeries =
+    group.occurrence_count > 1 ||
+    occurrences.length > 1 ||
+    group.has_more_occurrences
 
+  const [expanded, setExpanded] = useState(false)
   const [selectedOccurrence, setSelectedOccurrence] = useState(null)
   const [selectedPlanId, setSelectedPlanId] = useState(null)
-
+  const detailsId = useId()
   const navigate = useNavigate()
   const { plans, addActivityToPlan } = usePlans()
 
   if (!representative) return null
+  if (!isSeries) {
+    return (
+      <EventCard
+        event={representative}
+        view={view}
+        onRequireAuth={onRequireAuth}
+      />
+    )
+  }
 
   const coverEvent = {
     ...representative,
     photos: group.photos?.length ? group.photos : representative.photos,
   }
 
-  // Opens the trip picker for the representative event.
-  const openPlanDialog = () => {
-    setSelectedOccurrence(representative)
+  // Opens the plan picker for the exact occurrence selected by the user.
+  const openPlanDialog = (occurrence) => {
+    setSelectedOccurrence(occurrence)
     setSelectedPlanId(null)
   }
 
-  // Closes the trip picker.
+  // Closes the plan picker and clears its occurrence-specific state.
   const closePlanDialog = () => {
     setSelectedOccurrence(null)
     setSelectedPlanId(null)
   }
 
-  // Adds the selected event to the chosen trip.
+  // Adds only the selected event occurrence to the chosen trip plan.
   const handleAddToPlan = () => {
     if (!selectedOccurrence || !selectedPlanId) return
-
     addActivityToPlan(selectedPlanId, selectedOccurrence)
     closePlanDialog()
   }
@@ -97,15 +110,6 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
       >
         {formatCategory(group.category)}
       </Badge>
-
-      {/* Save event button in the top-right corner */}
-      <SaveButton
-        event={representative}
-        onRequireAuth={onRequireAuth}
-        position='absolute'
-        top={2.5}
-        right={2.5}
-      />
     </Box>
   )
 
@@ -137,35 +141,37 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
         {representative.title}
       </Text>
 
-      {/* Add to Trip and Find Tickets replace View Event Options */}
-      <HStack mt='auto' pt={3} gap={2} wrap='nowrap'>
-        <Button
-          size='sm'
-          px={3}
-          py={1.5}
-          fontSize='sm'
-          variant='outline'
-          onClick={openPlanDialog}
-        >
-          <CalendarDays size={16} />
-          Add to Trip
-        </Button>
+      <Button
+        mt='auto'
+        pt={3}
+        variant='outline'
+        onClick={() => setExpanded((current) => !current)}
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+      >
+        {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        {expanded
+          ? 'Hide event options'
+          : `View ${group.occurrence_count} event options`}
+      </Button>
 
-        {representative.ticket_link && (
-          <Link
-            href={representative.ticket_link}
-            target='_blank'
-            rel='noopener noreferrer'
-            onClick={(event) => event.stopPropagation()}
-            _hover={{ textDecoration: 'none' }}
-          >
-            <Button size='sm' px={3} py={1.5} fontSize='sm' colorPalette='blue'>
-              <Ticket size={16} />
-              Find Tickets
-            </Button>
-          </Link>
-        )}
-      </HStack>
+      {expanded && (
+        <Box id={detailsId} mt={2}>
+          {occurrences.map((occurrence) => (
+            <EventOccurrenceRow
+              key={`${occurrence.source}:${occurrence.id}`}
+              event={occurrence}
+              onRequireAuth={onRequireAuth}
+              onAddToPlan={openPlanDialog}
+            />
+          ))}
+          {group.has_more_occurrences && (
+            <Text pt={3} fontSize='sm' color='fg.muted'>
+              More dates may be available through the ticket provider.
+            </Text>
+          )}
+        </Box>
+      )}
     </Flex>
   )
 
@@ -180,7 +186,6 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
         {content}
       </Flex>
 
-      {/* Add to planned trip dialog */}
       <Dialog.Root
         open={Boolean(selectedOccurrence)}
         onOpenChange={(details) => {
@@ -195,12 +200,10 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
               <Dialog.Header>
                 <Dialog.Title>Add event to planned trip</Dialog.Title>
               </Dialog.Header>
-
               <Dialog.Body>
                 <Text fontSize='sm' color='fg.muted' mb={4}>
                   {selectedOccurrence?.title}
                 </Text>
-
                 {plans.length > 0 ? (
                   <Flex direction='column' gap={3}>
                     {plans.map((plan) => (
@@ -222,12 +225,10 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
                   </Text>
                 )}
               </Dialog.Body>
-
               <Dialog.Footer>
                 <Button variant='outline' onClick={closePlanDialog}>
                   Cancel
                 </Button>
-
                 {plans.length > 0 ? (
                   <Button
                     colorPalette='blue'
@@ -248,7 +249,6 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
                   </Button>
                 )}
               </Dialog.Footer>
-
               <Dialog.CloseTrigger asChild>
                 <CloseButton size='sm' />
               </Dialog.CloseTrigger>
