@@ -1,5 +1,18 @@
-import { VStack, Box, Heading, Text, HStack } from '@chakra-ui/react'
 import { useState } from 'react'
+import {
+  VStack,
+  Box,
+  Heading,
+  Text,
+  HStack,
+  Button,
+  ButtonGroup,
+  Center,
+  Spinner,
+} from '@chakra-ui/react'
+
+import { Users } from 'lucide-react'
+import AuthModal from '../components/AuthModal'
 import { useAuth } from '../AuthContext'
 import { useSavedEvents } from '../SavedEventsContext'
 import Filter from '../components/Filter'
@@ -18,14 +31,88 @@ const cityAliases = {
 }
 
 const SavedActivities = () => {
-  const { user, loading } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const { savedEvents } = useSavedEvents()
+
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState('login')
 
   const [city, setCity] = useState('')
   const [distance, setDistance] = useState('')
   const [price, setPrice] = useState('')
   const [sort, setSort] = useState('')
 
+  // Wait for Firebase to check the user's login status.
+  if (authLoading) {
+    return (
+      <Center pt='25vh'>
+        <Spinner size='lg' />
+      </Center>
+    )
+  }
+
+  // Display login message if the user is not logged in.
+  if (!user) {
+    return (
+      <VStack gap={4} pt={{ base: '10vh', md: '15vh' }} textAlign='center'>
+        <Center boxSize={20} borderRadius='full' bg='bg.muted'>
+          <Users size={36} />
+        </Center>
+
+        <Heading size='2xl'>Log in to view saved activities</Heading>
+
+        <Text color='fg.muted' maxW='md'>
+          View your saved activities, keep track of places you love, and plan
+          your next adventure.
+        </Text>
+
+        <ButtonGroup mt={2}>
+          <Button
+            bg='#2879CF'
+            color='white'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: '#1E65B0',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
+            onClick={() => {
+              setAuthMode('login')
+              setAuthOpen(true)
+            }}
+          >
+            Log in
+          </Button>
+
+          <Button
+            bg='white'
+            color='black'
+            boxShadow='0 8px 20px rgba(40,121,207,0.25)'
+            _hover={{
+              bg: 'gray.100',
+              transform: 'translateY(-2px)',
+              boxShadow: '0 10px 24px rgba(40,121,207,0.32)',
+            }}
+            onClick={() => {
+              setAuthMode('signup')
+              setAuthOpen(true)
+            }}
+          >
+            Sign up
+          </Button>
+        </ButtonGroup>
+
+        <AuthModal
+          open={authOpen}
+          mode={authMode}
+          onModeChange={setAuthMode}
+          onClose={() => setAuthOpen(false)}
+        />
+      </VStack>
+    )
+  }
+
+  // Filter saved activities.
   const filteredActivities = [...savedEvents]
     .filter((activity) => {
       if (!city) return true
@@ -66,26 +153,6 @@ const SavedActivities = () => {
       return 0
     })
 
-  if (loading) {
-    return (
-      <Box p={8} textAlign='center'>
-        <Text>Checking your account...</Text>
-      </Box>
-    )
-  }
-
-  if (!user) {
-    return (
-      <VStack align='center' gap={4} py={16} px={6}>
-        <Heading size='xl'>Saved Activities</Heading>
-
-        <Text color='gray.500' textAlign='center'>
-          Log in to view and manage your saved activities.
-        </Text>
-      </VStack>
-    )
-  }
-
   return (
     <VStack align='stretch' gap={8} w='100%'>
       <Box>
@@ -110,11 +177,7 @@ const SavedActivities = () => {
           gap={6}
         >
           {filteredActivities.map((event) => (
-            <EventCard
-              key={getEventKey(event)}
-              event={event}
-              view='gallery'
-            />
+            <EventCard key={getEventKey(event)} event={event} view='gallery' />
           ))}
         </Box>
       ) : (

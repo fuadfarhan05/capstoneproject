@@ -72,9 +72,7 @@ const Menu = () => {
                 {user && <UserTile user={user} />}
               </Box>
             </Drawer.Header>
-
             <Separator borderColor='black' />
-
             <Drawer.Body>
               <VStack align='stretch' gap={4}>
                 <HStack
@@ -164,6 +162,27 @@ const Menu = () => {
 
                 <HStack
                   as={Link}
+                  to='/trip-calendar'
+                  gap={2}
+                  px={4}
+                  py={3}
+                  borderRadius='xl'
+                  fontWeight='semibold'
+                  cursor='pointer'
+                  transition='all 0.2s'
+                  _hover={{
+                    bg: 'blue.100',
+                    transform: 'translateY(-2px)',
+                    boxShadow: 'md',
+                  }}
+                  onClick={() => setOpen(false)}
+                >
+                  <PlaneTakeoff size={20} />
+                  <Text>Calendar</Text>
+                </HStack>
+
+                <HStack
+                  as={Link}
                   to='/profile'
                   gap={2}
                   px={4}
@@ -187,37 +206,20 @@ const Menu = () => {
               <Separator borderColor='black' />
             </Drawer.Body>
 
-            {!user ? (
-              <Box
-                height='120%'
-                position='absolute'
-                inset='0'
-                zIndex='0'
-                pointerEvents='none'
-                backgroundImage={`url(${Airplane})`}
-                backgroundSize='60%'
-                backgroundPositionX='90%'
-                backgroundPositionY='55%'
-                backgroundRepeat='no-repeat'
-                transform='rotate(100deg)'
-                overflow='visible'
-              />
-            ) : (
-              <Box
-                height='120%'
-                position='absolute'
-                inset='0'
-                zIndex='0'
-                pointerEvents='none'
-                backgroundImage={`url(${Airplane})`}
-                backgroundSize='45%'
-                backgroundPositionX='100%'
-                backgroundPositionY='58%'
-                backgroundRepeat='no-repeat'
-                transform='rotate(100deg)'
-                overflow='visible'
-              />
-            )}
+            <Box
+              height='140%'
+              position='absolute'
+              inset='0'
+              zIndex='0'
+              pointerEvents='none'
+              backgroundImage={`url(${Airplane})`}
+              backgroundSize='45%'
+              backgroundPositionX='80%'
+              backgroundPositionY='63%'
+              backgroundRepeat='no-repeat'
+              transform='rotate(70deg)'
+              overflow='visible'
+            />
 
             <Drawer.Footer>
               <Switch.Root>
