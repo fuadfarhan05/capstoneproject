@@ -73,12 +73,14 @@ const ViewToggle = ({ view, onChange }) => (
   </HStack>
 )
 
+// Builds gallery or list layouts without stretching cards to row height.
 const layoutStyle = (view) =>
   view === 'gallery'
     ? {
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
         gap: '24px',
+        alignItems: 'start',
       }
     : { display: 'flex', flexDirection: 'column', gap: '16px' }
 
@@ -256,6 +258,7 @@ const EventResults = ({
               key={group.group_id}
               variants={item}
               layout='position'
+              style={{ alignSelf: 'start', width: '100%' }}
             >
               <EventGroupCard
                 group={group}

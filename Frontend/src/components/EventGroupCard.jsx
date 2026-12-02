@@ -161,6 +161,7 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
             <EventOccurrenceRow
               key={`${occurrence.source}:${occurrence.id}`}
               event={occurrence}
+              view={view}
               onRequireAuth={onRequireAuth}
               onAddToPlan={openPlanDialog}
             />
@@ -180,7 +181,8 @@ const EventGroupCard = ({ group, view, onRequireAuth }) => {
       <Flex
         {...cardStyles}
         direction={view === 'list' ? { base: 'column', sm: 'row' } : 'column'}
-        h={view === 'gallery' ? '100%' : undefined}
+        w='100%'
+        alignSelf='start'
       >
         {cover}
         {content}
