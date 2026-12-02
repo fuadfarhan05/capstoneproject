@@ -3,14 +3,8 @@
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
-// GET /api/events?source=all[&city=&category=&query=&sort=&page=&size=]
-// Only filters that are set are sent. Pagination is always explicit so the
-// UI can move through the same result set predictably.
-// Throws an Error whose message is safe to show to the user.
-export async function fetchEvents(
-  { city, category, query, sort, page = 0, size = 20 } = {},
-  { signal } = {},
-) {  // Fetches one event page and converts backend pagination names for React.
+// Builds the shared provider and pagination query for event discovery requests.
+function buildEventParams({ city, category, query, sort, page, size }) {
   const params = new URLSearchParams({
     source: 'all',
     page: String(page),
@@ -21,9 +15,14 @@ export async function fetchEvents(
   if (query) params.set('query', query)
   if (sort === 'date') params.set('sort', 'date')
 
+  return params
+}
+
+// Requests one event collection and translates backend failures for the UI.
+async function requestEventCollection(path, params, signal) {
   let response
   try {
-    response = await fetch(`${API_BASE_URL}/api/events?${params}`, { signal })
+    response = await fetch(`${API_BASE_URL}${path}?${params}`, { signal })
   } catch (err) {
     if (err.name === 'AbortError') throw err
     throw new Error(
@@ -33,15 +32,61 @@ export async function fetchEvents(
   }
 
   if (!response.ok) {
-    // FastAPI errors look like { "detail": "Ticketmaster is not configured" }
     const body = await response.json().catch(() => null)
     const detail = typeof body?.detail === 'string' ? body.detail : null
     throw new Error(detail ?? `Events request failed (${response.status})`)
   }
 
-  const data = await response.json()
+  return response.json()
+}
+
+// Fetches one event page and converts backend pagination names for React.
+export async function fetchEvents(
+  { city, category, query, sort, page = 0, size = 20 } = {},
+  { signal } = {},
+) {
+  const params = buildEventParams({
+    city,
+    category,
+    query,
+    sort,
+    page,
+    size,
+  })
+  const data = await requestEventCollection('/api/events', params, signal)
+
   return {
     events: Array.isArray(data.events) ? data.events : [],
+    page: data.page ?? page,
+    size: data.size ?? size,
+    totalPages: data.total_pages ?? null,
+    totalElements: data.total_elements ?? null,
+    hasNext: data.has_next ?? false,
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
+  }
+}
+
+// Fetches grouped cards while preserving event-level save and ticket actions.
+export async function fetchEventGroups(
+  { city, category, query, sort, page = 0, size = 20 } = {},
+  { signal } = {},
+) {
+  const params = buildEventParams({
+    city,
+    category,
+    query,
+    sort,
+    page,
+    size,
+  })
+  const data = await requestEventCollection(
+    '/api/event-groups',
+    params,
+    signal,
+  )
+
+  return {
+    groups: Array.isArray(data.groups) ? data.groups : [],
     page: data.page ?? page,
     size: data.size ?? size,
     totalPages: data.total_pages ?? null,
