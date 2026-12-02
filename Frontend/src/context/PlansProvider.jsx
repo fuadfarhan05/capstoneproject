@@ -35,7 +35,7 @@ const PlansProvider = ({ children }) => {
     error: null,
   })
 
-  // reset as soon as the user changes, before their trips arrive
+  // Reset as soon as the user changes, before their trips arrive.
   if (state.uid !== uid) {
     setState({ uid, plans: [], loading: Boolean(uid), error: null })
   }
@@ -48,11 +48,11 @@ const PlansProvider = ({ children }) => {
       (err) => {
         console.error('Could not load trips:', err.code ?? err)
         setState({ uid, plans: [], loading: false, error: err })
-      },
+      }
     )
   }, [uid])
 
-  // One-time move of trips saved in this browser into the account
+  // One-time move of trips saved in this browser into the account.
   const migratedFor = useRef(null)
   useEffect(() => {
     if (!user || migratedFor.current === user.uid) return
@@ -63,7 +63,7 @@ const PlansProvider = ({ children }) => {
     Promise.all(legacyPlans.map((plan) => plansApi.createPlan(plan, user)))
       .then(() => localStorage.removeItem(LEGACY_STORAGE_KEY))
       .catch((err) =>
-        console.error('Could not move saved trips to your account:', err),
+        console.error('Could not move saved trips to your account:', err)
       )
   }, [user])
 
@@ -84,12 +84,30 @@ const PlansProvider = ({ children }) => {
   const addActivityToPlan = (planId, activity) => {
     const plan = findPlan(planId)
     const alreadyAdded = (plan?.activities ?? []).some(
-      (item) => String(item.id) === String(activity.id),
+      (item) => String(item.id) === String(activity.id)
     )
     if (alreadyAdded) return Promise.resolve()
+
     return plansApi
       .addActivity(planId, activity)
       .catch(logError('add activity to trip'))
+  }
+
+  // Updates the date assigned to an activity in a trip.
+  const updateActivitySchedule = (planId, activityId, scheduledDate) => {
+    const plan = findPlan(planId)
+
+    if (!plan) return Promise.resolve()
+
+    const updatedActivities = (plan.activities ?? []).map((activity) =>
+      String(activity.id) === String(activityId)
+        ? { ...activity, scheduledDate }
+        : activity
+    )
+
+    return plansApi
+      .updatePlanDetails(planId, { activities: updatedActivities })
+      .catch(logError('update activity schedule'))
   }
 
   // Adds someone with a Triply account to a trip by email.
@@ -98,11 +116,15 @@ const PlansProvider = ({ children }) => {
     if (email.trim().toLowerCase() === user?.email?.toLowerCase()) {
       return 'self'
     }
+
     const profile = await findUserByEmail(email)
+
     if (!profile) return 'not-found'
+
     if (findPlan(planId)?.memberIds?.includes(profile.uid)) {
       return 'already-member'
     }
+
     await plansApi.addMember(planId, profile).catch(logError('add friend'))
     return 'added'
   }
@@ -123,6 +145,7 @@ const PlansProvider = ({ children }) => {
     updatePlan,
     deletePlan,
     addActivityToPlan,
+    updateActivitySchedule,
     addFriendByEmail,
     removeMember,
     leavePlan,
