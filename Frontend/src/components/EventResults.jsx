@@ -19,10 +19,9 @@ import {
   SearchX,
   CloudOff,
 } from 'lucide-react'
-import EventCard from './EventCard'
-import { fetchEvents } from '../api/events'
+import EventGroupCard from './EventGroupCard'
+import { fetchEventGroups } from '../api/events'
 import { getMinPrice } from '../utils/eventDisplay'
-import { getEventKey } from '../utils/eventIdentity'
 import { cityOptions } from '../data/filterOptions'
 
 const PAGE_SIZE = 20
@@ -35,9 +34,17 @@ const byNumber = (getValue, direction) => (a, b) => {
   return direction * (x - y)
 }
 
+// Finds the lowest known occurrence price for current-page group sorting.
+const getGroupMinPrice = (group) => {
+  const knownPrices = (group.occurrences ?? [])
+    .map(getMinPrice)
+    .filter((price) => price !== null)
+  return knownPrices.length > 0 ? Math.min(...knownPrices) : null
+}
+
 const sorters = {
-  'price-asc': byNumber(getMinPrice, 1),
-  'price-desc': byNumber(getMinPrice, -1),
+  'price-asc': byNumber(getGroupMinPrice, 1),
+  'price-desc': byNumber(getGroupMinPrice, -1),
 }
 
 const ViewToggle = ({ view, onChange }) => (
@@ -146,7 +153,7 @@ const EventResults = ({
   const requestKey = JSON.stringify([filterKey, page, retryCount])
   const [result, setResult] = useState({
     key: null,
-    events: [],
+    groups: [],
     hasNext: false,
     warnings: [],
     error: null,
@@ -155,14 +162,14 @@ const EventResults = ({
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchEvents(
+    fetchEventGroups(
       { city, category, query, sort, page, size: PAGE_SIZE },
       { signal: controller.signal }
     )
-      .then(({ events, hasNext, warnings }) =>
+      .then(({ groups, hasNext, warnings }) =>
         setResult({
           key: requestKey,
-          events,
+          groups,
           hasNext,
           warnings,
           error: null,
@@ -173,7 +180,7 @@ const EventResults = ({
         console.error('Could not load events:', err)
         setResult({
           key: requestKey,
-          events: [],
+          groups: [],
           hasNext: false,
           warnings: [],
           error: err.message,
@@ -182,12 +189,12 @@ const EventResults = ({
     return () => controller.abort()
   }, [city, category, query, sort, page, requestKey])
 
-  const events = useMemo(
+  const groups = useMemo(
     () =>
       sort && sorters[sort]
-        ? [...result.events].sort(sorters[sort])
-        : result.events,
-    [result.events, sort]
+        ? [...result.groups].sort(sorters[sort])
+        : result.groups,
+    [result.groups, sort]
   )
 
   const cityLabel = cityOptions.find((o) => o.value === city)?.label ?? city
@@ -216,7 +223,7 @@ const EventResults = ({
         </Button>
       </Message>
     )
-  } else if (events.length === 0) {
+  } else if (groups.length === 0) {
     body = (
       <Message
         icon={SearchX}
@@ -244,14 +251,14 @@ const EventResults = ({
           exit={{ opacity: 0, transition: { duration: 0.15 } }}
           style={layoutStyle(view)}
         >
-          {events.map((event) => (
+          {groups.map((group) => (
             <motion.div
-              key={getEventKey(event)}
+              key={group.group_id}
               variants={item}
               layout='position'
             >
-              <EventCard
-                event={event}
+              <EventGroupCard
+                group={group}
                 view={view}
                 onRequireAuth={onRequireAuth}
               />
@@ -280,8 +287,8 @@ const EventResults = ({
               ? 'Searching…'
               : result.error
               ? ' '
-              : `${events.length} ${
-                  events.length === 1 ? 'activity' : 'activities'
+              : `${groups.length} ${
+                  groups.length === 1 ? 'activity' : 'activities'
                 } on page ${page + 1}`}
           </Text>
         </Box>
@@ -307,7 +314,7 @@ const EventResults = ({
         </Box>
       )}
       {body}
-      {!loading && !result.error && (events.length > 0 || hasPreviousPage) && (
+      {!loading && !result.error && (groups.length > 0 || hasPreviousPage) && (
         <HStack justify='center' gap={3} mt={8}>
           <Button
             variant='outline'
