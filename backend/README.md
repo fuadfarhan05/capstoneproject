@@ -46,6 +46,7 @@ GET    /health
 GET    /api/cities
 
 GET    /api/events
+GET    /api/event-groups       Related recurring occurrences grouped into cards
 GET    /api/events/{event_id}    Ticketmaster by default
 ```
 
@@ -88,6 +89,7 @@ GET /api/events?source=eventbrite&city=Chicago&category=Music&page=0&size=20
 GET /api/events?source=eventbrite&city=Chicago&sort=date&page=0&size=20
 GET /api/events?source=all&city=Chicago&page=0&size=20
 GET /api/events?source=all&city=Chicago&category=sports&sort=date&page=0&size=20
+GET /api/event-groups?source=all&city=Chicago&category=sports&sort=date&page=0&size=20
 GET /api/events/G5vYZ9abc123
 GET /api/events/1?source=sample
 ```
@@ -110,6 +112,15 @@ duplicate matches with the same normalized title, date, time, and venue, so
 separate time slots remain separate events. If one live provider fails, the
 response still contains results from the working provider and includes a
 `warnings` array. A request fails only when neither live provider can answer.
+
+`GET /api/event-groups` accepts the same discovery filters and returns a
+`groups` array. Ticketmaster sports matchups use a verified home-team attraction
+ID. Other recurring events group only when their normalized title, venue, city,
+and provider all match, so repeated concerts, shows, classes, and similar
+listings can share a card without merging different venues or providers. Every
+group contains up to five chronological `occurrences`; each occurrence keeps
+its own provider ID, save identity, date, price, and ticket link. Grouping occurs
+before card pagination so repeated occurrences do not consume separate cards.
 
 The shared category values for combined searches are `music`, `sports`,
 `arts & theatre`, `film`, and `miscellaneous`. Provider category labels are
@@ -143,6 +154,7 @@ app/
 │   └── events.py
 ├── services/
 │   ├── combined_event_service.py
+│   ├── event_group_service.py
 │   └── event_service.py
 └── providers/
     ├── sample_provider.py
@@ -162,6 +174,11 @@ zero-based page. The normalized event identity is the pair `source:id`, not the
 provider ID by itself. Frontend and Firebase records should therefore store
 both fields and use a composite key such as `ticketmaster:G5vYZ9abc123` or
 `eventbrite:123456789` whenever an event needs a globally unique identifier.
+
+`event_group_service.py` accumulates normalized event pages, removes repeated
+provider IDs, groups verified sports series and exact recurring listings, orders
+their occurrences, and paginates the resulting cards without changing the
+original event endpoint.
 
 ## API Responsibilities
 
