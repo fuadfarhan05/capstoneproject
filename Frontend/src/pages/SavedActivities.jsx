@@ -12,12 +12,12 @@ import {
 } from '@chakra-ui/react'
 
 import { Users } from 'lucide-react'
-
+import AuthModal from '../components/AuthModal'
 import { useAuth } from '../AuthContext'
 import { useSavedEvents } from '../SavedEventsContext'
 import Filter from '../components/Filter'
 import EventCard from '../components/EventCard'
-import AuthModal from '../components/AuthModal'
+import { getEventKey } from '../utils/eventIdentity'
 
 const cityAliases = {
   'new-york-city': ['new york city', 'new york', 'nyc'],
@@ -177,7 +177,7 @@ const SavedActivities = () => {
           gap={6}
         >
           {filteredActivities.map((event) => (
-            <EventCard key={event.id} event={event} view='gallery' />
+            <EventCard key={getEventKey(event)} event={event} view='gallery' />
           ))}
         </Box>
       ) : (

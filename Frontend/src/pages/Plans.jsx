@@ -27,6 +27,7 @@ import usePlans from '../context/usePlans'
 import { useAuth } from '../AuthContext'
 import AuthModal from '../components/AuthModal'
 import TripMembers, { MemberAvatars } from '../components/TripMembers'
+import { getEventKey } from '../utils/eventIdentity'
 
 const formatActivityDate = (date) => {
   if (!date) return ''
@@ -524,7 +525,7 @@ const Plans = () => {
                         <VStack align='stretch' gap={3}>
                           {selectedPlan.activities.map((activity, index) => (
                             <Flex
-                              key={activity.id ?? index}
+                              key={getEventKey(activity)}
                               justify='space-between'
                               align='center'
                               borderWidth='1px'
