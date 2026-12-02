@@ -15,6 +15,8 @@ class Event(BaseModel):
     ticket_link: str | None = None
     photos: list[str] = Field(default_factory=list) #photos should be a list of strings if not default to empty list
     source: str = "sample" #where is this event from, ticketmaster, eventbrite, sample data?
+    series_id: str | None = None
+    series_name: str | None = None
 
 
 class EventListResponse(BaseModel): #named response model, this way the json response isn't too vague

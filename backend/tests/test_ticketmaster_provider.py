@@ -197,6 +197,71 @@ def test_normalize_ticketmaster_event():
     }
 
 
+# Verifies home-team attraction metadata is retained for versus sports titles.
+def test_normalize_ticketmaster_event_adds_home_series_for_versus_game():
+    normalized_event = normalize_ticketmaster_event(
+        {
+            "id": "bulls-knicks",
+            "name": "Chicago Bulls vs. New York Knicks",
+            "dates": {"start": {"localDate": "2026-12-01"}},
+            "classifications": [{"segment": {"name": "Sports"}}],
+            "_embedded": {
+                "attractions": [
+                    {"id": "bulls-id", "name": "Chicago Bulls"},
+                    {"id": "knicks-id", "name": "New York Knicks"},
+                ]
+            },
+        },
+        city="Chicago",
+    )
+
+    assert normalized_event["series_id"] == "bulls-id"
+    assert normalized_event["series_name"] == "Chicago Bulls"
+
+
+# Verifies an at-style sports title groups under the home team on the right.
+def test_normalize_ticketmaster_event_adds_home_series_for_at_game():
+    normalized_event = normalize_ticketmaster_event(
+        {
+            "id": "knicks-bulls",
+            "name": "New York Knicks at Chicago Bulls",
+            "dates": {"start": {"localDate": "2026-12-02"}},
+            "classifications": [{"segment": {"name": "Sports"}}],
+            "_embedded": {
+                "attractions": [
+                    {"id": "knicks-id", "name": "New York Knicks"},
+                    {"id": "bulls-id", "name": "Chicago Bulls"},
+                ]
+            },
+        },
+        city="Chicago",
+    )
+
+    assert normalized_event["series_id"] == "bulls-id"
+    assert normalized_event["series_name"] == "Chicago Bulls"
+
+
+# Verifies uncertain sports titles remain ungrouped instead of merging by image.
+def test_normalize_ticketmaster_event_omits_uncertain_series():
+    normalized_event = normalize_ticketmaster_event(
+        {
+            "id": "sports-package",
+            "name": "Chicago Basketball Holiday Package",
+            "dates": {"start": {"localDate": "2026-12-03"}},
+            "classifications": [{"segment": {"name": "Sports"}}],
+            "_embedded": {
+                "attractions": [
+                    {"id": "bulls-id", "name": "Chicago Bulls"},
+                ]
+            },
+        },
+        city="Chicago",
+    )
+
+    assert "series_id" not in normalized_event
+    assert "series_name" not in normalized_event
+
+
 # Verifies provider segments outside the shared set map to miscellaneous.
 def test_normalize_ticketmaster_event_maps_other_categories():
     normalized_event = normalize_ticketmaster_event(
