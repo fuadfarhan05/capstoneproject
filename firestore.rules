@@ -17,6 +17,32 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // Profile picture: users/{uid}/profile/avatar (small JPEG data URL)
+    match /users/{uid}/profile/avatar {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['photo'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() < 150000
+        && request.resource.data.photo.matches('data:image/.*');
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Friends list: users/{uid}/friends/{friendUid}
+    // Only you can read or change your own list.
+    match /users/{uid}/friends/{friendUid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && friendUid != uid
+        && request.resource.data.keys().hasAll(['uid', 'email'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'addedAt'])
+        && request.resource.data.uid == friendUid
+        && request.resource.data.email is string;
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     // Email -> public profile, used to add friends to trips (Frontend/src/userLookup.js).
     // Anyone signed in can fetch one entry by exact email, but nobody can list them.
     match /userLookup/{email} {
