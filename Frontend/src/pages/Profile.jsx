@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Avatar,
   Box,
@@ -12,16 +12,33 @@ import {
 } from '@chakra-ui/react'
 import { Camera, UserRound } from 'lucide-react'
 import { useAuth } from '../AuthContext'
-import { uploadProfilePicture } from '../auth'
+import { uploadProfilePicture, watchProfilePicture } from '../auth'
 import AuthModal from '../components/AuthModal'
 import SavedEventsCollection from '../components/SavedEventsCollection'
 
 const MAX_PHOTO_MB = 5
 const circleSize = { base: '160px', md: '200px' }
 
+// The user's picture from Firestore (profilePictures/{uid}), kept live
+const useProfilePicture = (uid) => {
+  const [picture, setPicture] = useState({ uid: null, url: null })
+
+  useEffect(() => {
+    if (!uid) return
+    return watchProfilePicture(
+      uid,
+      (url) => setPicture({ uid, url }),
+      (err) => console.error('Could not load profile picture:', err.code ?? err),
+    )
+  }, [uid])
+
+  // ignore a previous user's picture until the new one arrives
+  return picture.uid === uid ? picture.url : null
+}
+
 // Big circle with the user's picture; clicking it opens the file picker
 const ProfilePicture = ({ user }) => {
-  const { refreshUser } = useAuth()
+  const photoURL = useProfilePicture(user.uid)
   const inputRef = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
@@ -43,8 +60,7 @@ const ProfilePicture = ({ user }) => {
     setError('')
     setUploading(true)
     try {
-      await uploadProfilePicture(file)
-      refreshUser()
+      await uploadProfilePicture(file) // the live listener shows the new picture
     } catch (err) {
       console.error(err.code, err.message)
       setError('Could not upload your picture. Please try again.')
@@ -65,7 +81,7 @@ const ProfilePicture = ({ user }) => {
         onClick={() => inputRef.current?.click()}
         disabled={uploading}
         aria-label={
-          user.photoURL ? 'Change profile picture' : 'Add profile picture'
+          photoURL ? 'Change profile picture' : 'Add profile picture'
         }
         _focusVisible={{ outline: '2px solid', outlineOffset: '4px' }}
       >
@@ -79,7 +95,7 @@ const ProfilePicture = ({ user }) => {
               <UserRound size={72} strokeWidth={1.25} />
             </Box>
           </Avatar.Fallback>
-          {user.photoURL && <Avatar.Image src={user.photoURL} />}
+          {photoURL && <Avatar.Image src={photoURL} />}
         </Avatar.Root>
 
         {/* dark overlay with a camera on hover (and a spinner while uploading) */}
@@ -99,7 +115,7 @@ const ProfilePicture = ({ user }) => {
             <VStack gap={1}>
               <Camera size={28} />
               <Text fontSize='sm' fontWeight='semibold'>
-                {user.photoURL ? 'Change photo' : 'Add photo'}
+                {photoURL ? 'Change photo' : 'Add photo'}
               </Text>
             </VStack>
           )}
