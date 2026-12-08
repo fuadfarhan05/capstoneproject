@@ -87,6 +87,8 @@ GET /api/events?source=ticketmaster&city=Chicago&page=0&size=20
 GET /api/events?source=ticketmaster&city=Chicago&sort=date&page=0&size=20
 GET /api/events?source=eventbrite&city=Chicago&category=Music&page=0&size=20
 GET /api/events?source=eventbrite&city=Chicago&sort=date&page=0&size=20
+GET /api/events?source=eventbrite&page=0&size=20
+GET /api/events?source=all&page=0&size=20
 GET /api/events?source=all&city=Chicago&page=0&size=20
 GET /api/events?source=all&city=Chicago&category=sports&sort=date&page=0&size=20
 GET /api/event-groups?source=all&city=Chicago&category=sports&sort=date&page=0&size=20
@@ -101,6 +103,15 @@ of 20, and return Ticketmaster and Eventbrite events in one response. When
 selecting the requested page so chronological order remains stable across page
 boundaries. Without a sort, the service alternates provider results while
 preserving each provider's relevance order.
+
+When `city` is omitted from a live-provider request, the backend searches New
+York, Chicago, San Francisco, and Los Angeles, then merges and deduplicates the
+city streams before selecting the requested page. Relevance results rotate
+through the cities so one location does not fill the page; `sort=date` orders
+the merged city results chronologically. Supplying `city` keeps the existing
+single-city request behavior. Cityless searches use more provider requests,
+but independent city requests run concurrently and the thread-safe Eventbrite
+page cache limits repeated SerpApi usage.
 
 When a combined `sort=date` request omits an explicit date range, the backend
 defaults to today through one year ahead so “Date: soonest” returns upcoming
@@ -126,11 +137,13 @@ The shared category values for combined searches are `music`, `sports`,
 `arts & theatre`, `film`, and `miscellaneous`. Provider category labels are
 normalized to those values; a missing provider category remains `unknown`.
 
-Eventbrite list requests use SerpApi's Eventbrite search engine. They require
-`city`, use a fixed `size=20`, and require `start_date` and `end_date` together
-when a custom range is supplied. The API keeps Triply pages zero-based while
-mapping them to SerpApi's one-based pages. SerpApi does not expose reliable
-result totals, so Eventbrite responses return `null` for `total_pages` and
+Eventbrite list requests use SerpApi's Eventbrite search engine. The public API
+accepts an optional `city`; when it is omitted, Triply makes one location-based
+search for each supported city because SerpApi requires a location. Eventbrite
+uses a fixed `size=20` and requires `start_date` and `end_date` together when a
+custom range is supplied. The API keeps Triply pages zero-based while mapping
+them to SerpApi's one-based pages. SerpApi does not expose reliable result
+totals, so Eventbrite responses return `null` for `total_pages` and
 `total_elements`; `has_next` is derived from the provider's next-page link.
 
 Ticketmaster detail requests accept alphanumeric event IDs and return the same
