@@ -222,7 +222,12 @@ const EventCard = ({ event, view, onRequireAuth }) => {
           </Flex>
         </Flex>
       ) : (
-        <Flex {...cardStyles} direction='column' h='100%'>
+        <Flex
+          {...cardStyles}
+          direction='column'
+          w='100%'
+          alignSelf='start'
+        >
           <Cover
             event={event}
             onRequireAuth={onRequireAuth}
