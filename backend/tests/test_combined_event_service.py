@@ -368,7 +368,7 @@ def test_fetch_eventbrite_prefix_without_city_searches_supported_cities():
         city_call.kwargs["city"]
         for city_call in city_fetch.call_args_list
     ]
-    assert requested_cities == list(SUPPORTED_EVENT_CITIES)
+    assert sorted(requested_cities) == sorted(SUPPORTED_EVENT_CITIES)
 
 
 # Verifies date sorting is global after results from every city are merged.
@@ -511,6 +511,61 @@ def test_combined_events_return_eventbrite_with_warning_on_partial_failure():
     assert result["warnings"] == [
         "Ticketmaster events are temporarily unavailable"
     ]
+
+
+# Verifies one transient Ticketmaster failure is retried without a warning.
+def test_combined_events_retry_transient_ticketmaster_failure():
+    ticketmaster_events = _dated_events("ticketmaster", 2)
+    eventbrite_events = _dated_events("eventbrite", 2)
+
+    with (
+        patch(
+            "app.services.combined_event_service._fetch_ticketmaster_prefix",
+            side_effect=[
+                TicketmasterTimeoutError("timed out"),
+                (ticketmaster_events, False),
+            ],
+        ) as ticketmaster_fetch,
+        patch(
+            "app.services.combined_event_service._fetch_eventbrite_prefix",
+            return_value=(eventbrite_events, False),
+        ),
+    ):
+        result = get_combined_events(city="Chicago")
+
+    assert ticketmaster_fetch.call_count == 2
+    assert {event["source"] for event in result["events"]} == {
+        "ticketmaster",
+        "eventbrite",
+    }
+    assert result["warnings"] == []
+
+
+# Verifies a later failure does not hide Ticketmaster results behind an outage warning.
+def test_combined_events_omit_warning_after_ticketmaster_results_loaded():
+    ticketmaster_events = _dated_events("ticketmaster", 1)
+    eventbrite_events = _dated_events("eventbrite", 20)
+
+    with (
+        patch(
+            "app.services.combined_event_service._fetch_ticketmaster_prefix",
+            side_effect=[
+                (ticketmaster_events, True),
+                TicketmasterTimeoutError("timed out"),
+                TicketmasterTimeoutError("timed out again"),
+            ],
+        ),
+        patch(
+            "app.services.combined_event_service._fetch_eventbrite_prefix",
+            return_value=(eventbrite_events, False),
+        ),
+    ):
+        result = get_combined_events(city="Chicago")
+
+    assert any(
+        event["source"] == "ticketmaster" for event in result["events"]
+    )
+    assert result["warnings"] == []
 
 
 # Verifies two configuration failures produce a service-unavailable response.

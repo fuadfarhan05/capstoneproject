@@ -370,3 +370,79 @@ def test_get_event_groups_supports_deeper_pages(monkeypatch):
     assert [call.kwargs["page"] for call in mock_filter.call_args_list] == list(
         range(7)
     )
+
+
+# Verifies a later warning is removed when Ticketmaster groups already loaded.
+def test_get_event_groups_omit_stale_ticketmaster_warning(monkeypatch):
+    pages = {
+        0: {
+            "events": [
+                _event(
+                    "ticketmaster-1",
+                    "Ticketmaster Event",
+                    "2027-01-01",
+                )
+            ],
+            "has_next": True,
+            "warnings": [],
+        },
+        1: {
+            "events": [
+                _event(
+                    "eventbrite-1",
+                    "Eventbrite Event One",
+                    "2027-01-02",
+                    source="eventbrite",
+                ),
+                _event(
+                    "eventbrite-2",
+                    "Eventbrite Event Two",
+                    "2027-01-03",
+                    source="eventbrite",
+                ),
+            ],
+            "has_next": False,
+            "warnings": [
+                "Ticketmaster events are temporarily unavailable"
+            ],
+        },
+    }
+    monkeypatch.setattr(
+        "app.services.event_group_service.filter_events",
+        lambda **kwargs: pages[kwargs["page"]],
+    )
+
+    result = get_event_groups(source="all", size=2)
+
+    assert {group["source"] for group in result["groups"]} == {
+        "ticketmaster",
+        "eventbrite",
+    }
+    assert result["warnings"] == []
+
+
+# Verifies a real provider outage warning remains when no Ticketmaster data loads.
+def test_get_event_groups_keep_ticketmaster_warning_without_results(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.event_group_service.filter_events",
+        lambda **kwargs: {
+            "events": [
+                _event(
+                    "eventbrite-1",
+                    "Eventbrite Event",
+                    "2027-01-01",
+                    source="eventbrite",
+                )
+            ],
+            "has_next": False,
+            "warnings": [
+                "Ticketmaster events are temporarily unavailable"
+            ],
+        },
+    )
+
+    result = get_event_groups(source="all")
+
+    assert result["warnings"] == [
+        "Ticketmaster events are temporarily unavailable"
+    ]

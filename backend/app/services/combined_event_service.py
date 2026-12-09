@@ -27,6 +27,7 @@ from app.providers.ticketmaster_provider import (
 COMBINED_PAGE_SIZE = 20
 TICKETMASTER_PREFIX_PAGE_SIZE = 200
 MAX_REFILL_ATTEMPTS = 3
+PROVIDER_FETCH_ATTEMPTS = 2
 CANONICAL_CATEGORIES = {
     "music",
     "sports",
@@ -34,6 +35,29 @@ CANONICAL_CATEGORIES = {
     "film",
     "miscellaneous",
 }
+
+
+# Retries one transient provider-prefix failure before reporting degradation.
+def _fetch_provider_prefix_with_retry(
+    fetch_prefix: Callable[..., tuple[list[dict], bool]],
+    limit: int,
+    **filters: Any,
+) -> tuple[list[dict], bool]:
+    for attempt in range(PROVIDER_FETCH_ATTEMPTS):
+        try:
+            return fetch_prefix(limit, **filters)
+        except EventbriteQuotaError:
+            raise
+        except (
+            TicketmasterTimeoutError,
+            TicketmasterRequestError,
+            EventbriteTimeoutError,
+            EventbriteRequestError,
+        ):
+            if attempt + 1 == PROVIDER_FETCH_ATTEMPTS:
+                raise
+
+    raise RuntimeError("provider fetch attempts were exhausted")
 
 
 # Requests enough Ticketmaster results for one city and one combined prefix.
@@ -536,7 +560,8 @@ def get_combined_events(
 
     try:
         ticketmaster_events, ticketmaster_has_next = (
-            _fetch_ticketmaster_prefix(
+            _fetch_provider_prefix_with_retry(
+                _fetch_ticketmaster_prefix,
                 prefix_limit,
                 city=city,
                 category=category,
@@ -557,14 +582,17 @@ def get_combined_events(
         )
 
     try:
-        eventbrite_events, eventbrite_has_next = _fetch_eventbrite_prefix(
-            prefix_limit,
-            city=city,
-            category=category,
-            query=query,
-            start_date=start_date,
-            end_date=end_date,
-            sort=sort,
+        eventbrite_events, eventbrite_has_next = (
+            _fetch_provider_prefix_with_retry(
+                _fetch_eventbrite_prefix,
+                prefix_limit,
+                city=city,
+                category=category,
+                query=query,
+                start_date=start_date,
+                end_date=end_date,
+                sort=sort,
+            )
         )
     except (
         EventbriteValidationError,
@@ -615,7 +643,8 @@ def get_combined_events(
         if ticketmaster_failure is None and ticketmaster_has_next:
             try:
                 ticketmaster_events, ticketmaster_has_next = (
-                    _fetch_ticketmaster_prefix(
+                    _fetch_provider_prefix_with_retry(
+                        _fetch_ticketmaster_prefix,
                         prefix_limit,
                         city=city,
                         category=category,
@@ -639,7 +668,8 @@ def get_combined_events(
         if eventbrite_failure is None and eventbrite_has_next:
             try:
                 eventbrite_events, eventbrite_has_next = (
-                    _fetch_eventbrite_prefix(
+                    _fetch_provider_prefix_with_retry(
+                        _fetch_eventbrite_prefix,
                         prefix_limit,
                         city=city,
                         category=category,
@@ -680,8 +710,11 @@ def get_combined_events(
     warnings = list(
         dict.fromkeys(
             failure[1]
-            for failure in [ticketmaster_failure, eventbrite_failure]
-            if failure is not None
+            for failure, provider_events in [
+                (ticketmaster_failure, ticketmaster_events),
+                (eventbrite_failure, eventbrite_events),
+            ]
+            if failure is not None and not provider_events
         )
     )
 
