@@ -120,9 +120,11 @@ events rather than stale provider listings.
 Combined responses use `null` for `total_pages` and `total_elements` because
 SerpApi does not provide reliable totals. The service removes only strong
 duplicate matches with the same normalized title, date, time, and venue, so
-separate time slots remain separate events. If one live provider fails, the
+separate time slots remain separate events. Transient provider-prefix failures
+are retried once. If one live provider supplies no data after that retry, the
 response still contains results from the working provider and includes a
-`warnings` array. A request fails only when neither live provider can answer.
+`warnings` array. A provider that already supplied results is not labeled
+unavailable, and a request fails only when neither live provider can answer.
 
 `GET /api/event-groups` accepts the same discovery filters and returns a
 `groups` array. Ticketmaster sports matchups use a verified home-team attraction

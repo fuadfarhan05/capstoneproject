@@ -8,6 +8,10 @@ from app.services.event_service import filter_events
 RAW_EVENT_PAGE_SIZE = 20
 MAX_GROUP_REFILL_PAGES = 5
 MAX_OCCURRENCE_PREVIEWS = 5
+PROVIDER_UNAVAILABLE_WARNINGS = {
+    "Ticketmaster events are temporarily unavailable": "ticketmaster",
+    "Eventbrite events are temporarily unavailable": "eventbrite",
+}
 
 
 # Creates a stable provider-qualified identity for one event occurrence.
@@ -112,6 +116,23 @@ def _build_groups(
     return groups
 
 
+# Removes outage warnings when that provider supplied grouped occurrences.
+def _filter_stale_provider_warnings(
+    warnings: list[str],
+    grouped_events: dict[str, list[dict]],
+) -> list[str]:
+    loaded_sources = {
+        str(event.get("source") or "")
+        for events in grouped_events.values()
+        for event in events
+    }
+    return [
+        warning
+        for warning in warnings
+        if PROVIDER_UNAVAILABLE_WARNINGS.get(warning) not in loaded_sources
+    ]
+
+
 # Groups related event occurrences before slicing a stable card page.
 def get_event_groups(
     city: str | None = None,
@@ -166,6 +187,7 @@ def get_event_groups(
         raw_page += 1
 
     groups = _build_groups(grouped_events, sort)
+    warnings = _filter_stale_provider_warnings(warnings, grouped_events)
 
     return {
         "groups": groups[page_start:page_end],
