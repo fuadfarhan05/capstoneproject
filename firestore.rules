@@ -17,6 +17,17 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // Profile pictures: profilePictures/{uid} = { dataUrl, updatedAt } (Frontend/src/auth.js)
+    // Signed-in users can see pictures; you can only set your own, as a small image.
+    match /profilePictures/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.dataUrl is string
+        && request.resource.data.dataUrl.matches('^data:image/.*')
+        && request.resource.data.dataUrl.size() < 900000;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     // Email -> public profile, used to add friends to trips (Frontend/src/userLookup.js).
     // Anyone signed in can fetch one entry by exact email, but nobody can list them.
     match /userLookup/{email} {
